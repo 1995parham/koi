@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/1995parham/koi"
@@ -18,31 +19,37 @@ const (
 func TestNoReturn(t *testing.T) {
 	t.Parallel()
 
-	pond := koi.NewPond[int, koi.NoReturn]()
+	// synctest runs the pond on a fake clock, so the simulated per-request work
+	// costs no wall-clock time, and the bubble fails the test if Close leaves a
+	// worker goroutine behind.
+	synctest.Test(t, func(t *testing.T) {
+		pond := koi.NewPond[int, koi.NoReturn]()
 
-	var wg sync.WaitGroup
+		var wg sync.WaitGroup
 
-	printer := func(_ int) koi.NoReturn {
-		time.Sleep(1 * time.Second)
+		printer := func(_ int) koi.NoReturn {
+			time.Sleep(1 * time.Second)
 
-		wg.Done()
+			wg.Done()
 
-		return koi.None
-	}
-
-	printWorker := koi.MustNewWorker(printer, queueSize, concurrentCount)
-
-	pond.MustRegisterWorker("printer", printWorker)
-
-	for i := range concurrentCount {
-		wg.Add(1)
-
-		if _, err := pond.AddWork("printer", i); err != nil {
-			t.Errorf("error while adding job: %s", err)
+			return koi.None
 		}
-	}
 
-	wg.Wait()
+		printWorker := koi.MustNewWorker(printer, queueSize, concurrentCount)
+
+		pond.MustRegisterWorker("printer", printWorker)
+
+		for i := range concurrentCount {
+			wg.Add(1)
+
+			if _, err := pond.AddWork("printer", i); err != nil {
+				t.Errorf("error while adding job: %s", err)
+			}
+		}
+
+		wg.Wait()
+		pond.Close()
+	})
 }
 
 func TestMapResults(t *testing.T) {
@@ -56,10 +63,9 @@ func TestMapResults(t *testing.T) {
 
 	pond.MustRegisterWorker("square", koi.MustNewWorker(square, queueSize, concurrentCount))
 
-	// generic method (go1.27): map int results to their string form.
-	strs := pond.MapResults("square", func(n int) string {
-		return strconv.Itoa(n)
-	})
+	// generic method (go1.27): map int results to their string form. U is
+	// inferred from strconv.Itoa, so the pond stays a Pond[int, int].
+	strs := pond.MapResults("square", strconv.Itoa)
 
 	for i := range concurrentCount {
 		if _, err := pond.AddWork("square", i); err != nil {
@@ -81,7 +87,7 @@ func TestMapResults(t *testing.T) {
 	pond.Close()
 
 	// MapResults for an unknown worker yields nil.
-	if ch := pond.MapResults("missing", func(n int) string { return "" }); ch != nil {
+	if ch := pond.MapResults("missing", func(_ int) string { return "" }); ch != nil {
 		t.Error("expects nil channel for unknown worker")
 	}
 }
@@ -147,7 +153,7 @@ func TestReturn(t *testing.T) {
 
 	pond.MustRegisterWorker("square", printWorker)
 
-	for i := 0; i < concurrentCount; i++ {
+	for i := range concurrentCount {
 		if _, err := pond.AddWork("square", i); err != nil {
 			t.Errorf("error while adding job: %s", err)
 		}
@@ -156,14 +162,16 @@ func TestReturn(t *testing.T) {
 	ch := pond.ResultChan("square")
 	results := make(map[int]bool)
 
-	for i := 0; i < concurrentCount; i++ {
+	for range concurrentCount {
 		r := <-ch
 		results[r] = true
 	}
 
-	for i := 0; i < concurrentCount; i++ {
+	for i := range concurrentCount {
 		if _, ok := results[i*i]; !ok {
 			t.Errorf("cannot find result for %d", i)
 		}
 	}
+
+	pond.Close()
 }

@@ -1,3 +1,5 @@
+// Package main shows a fire-and-forget koi pond: ten printer jobs are queued
+// on a single worker and the pond is closed once they are done.
 package main
 
 import (

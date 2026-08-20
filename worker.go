@@ -33,6 +33,7 @@ type Worker[T any, E any] struct {
 // process requests in parallel and must be at least 1.
 func NewWorker[T any, E any](work func(T) E, queueSize uint, concurrentCount int) (*Worker[T, E], error) {
 	var zero E
+
 	_, noReturn := any(zero).(NoReturn)
 
 	w := &Worker[T, E]{
@@ -42,6 +43,7 @@ func NewWorker[T any, E any](work func(T) E, queueSize uint, concurrentCount int
 		ResultChan:      make(chan E, queueSize),
 		RequestChan:     make(chan T, queueSize),
 		noReturn:        noReturn,
+		wg:              sync.WaitGroup{},
 	}
 
 	return w, w.Validate()

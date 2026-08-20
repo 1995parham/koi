@@ -10,7 +10,7 @@ import (
 func TestNewWorker(t *testing.T) {
 	t.Parallel()
 
-	printer := func(n int) koi.NoReturn {
+	printer := func(_ int) koi.NoReturn {
 		return koi.None
 	}
 

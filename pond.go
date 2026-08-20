@@ -1,3 +1,5 @@
+// Package koi is a generic goroutine and worker manager. A Pond owns a set of
+// named Workers, routes requests to them, and shuts them down gracefully.
 package koi
 
 import (
@@ -6,9 +8,12 @@ import (
 )
 
 var (
-	ErrWorkerNotFound     = errors.New("worker not found")
+	// ErrWorkerNotFound is returned when no worker is registered under the given id.
+	ErrWorkerNotFound = errors.New("worker not found")
+	// ErrMinConcurrentCount is returned when a worker would run with fewer than one goroutine.
 	ErrMinConcurrentCount = errors.New("concurrent count must be at least 1")
-	ErrPondClosed         = errors.New("pond is closed")
+	// ErrPondClosed is returned by operations on a pond that is already closed.
+	ErrPondClosed = errors.New("pond is closed")
 )
 
 // Pond owns a set of named workers and routes work to them. It is safe for
@@ -19,6 +24,7 @@ type Pond[T any, E any] struct {
 	closed  bool
 }
 
+// NewPond creates an empty pond ready to accept workers.
 func NewPond[T any, E any]() *Pond[T, E] {
 	return &Pond[T, E]{
 		mu:      sync.RWMutex{},
@@ -139,13 +145,7 @@ func (p *Pond[T, E]) Close() {
 	var wg sync.WaitGroup
 
 	for _, worker := range p.workers {
-		wg.Add(1)
-
-		go func() {
-			defer wg.Done()
-
-			worker.shutdown()
-		}()
+		wg.Go(worker.shutdown)
 	}
 
 	wg.Wait()
