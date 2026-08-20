@@ -19,3 +19,5 @@ jobs:
       - uses: codecov/codecov-action@v7
         with:
           files: coverage.out
+          # main is protected, so codecov rejects tokenless uploads.
+          token: ${{ secrets.CODECOV_TOKEN }}
