@@ -87,7 +87,6 @@ func main() {
 		return koi.None
 	}
 
-	//nolint:mnd
 	printWorker := koi.MustNewWorker(printer, 2, 10)
 
 	pond.MustRegisterWorker("printer", printWorker)
