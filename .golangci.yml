@@ -10,3 +10,9 @@ linters:
     - tagliatelle
     - depguard
     - ireturn
+    # `if err := f(); err != nil` is how we write Go
+    - noinlineerr
+    # deprecated in favour of their v2/v5 successors, which `all` already enables
+    - exhaustruct
+    - wsl
+    - gomodguard

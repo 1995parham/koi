@@ -10,12 +10,12 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          # 1.27 is not yet GA; pin the release candidate that ships generic methods.
-          go-version: "1.27.0-rc.2"
-      # golangci-lint is temporarily disabled: staticcheck (honnef.co/go/tools)
-      # panics on go1.27 generic-method syntax. Re-add the step once upstream
-      # ships go1.27 support.
+          go-version: "1.27.x"
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          # go1.27 support (generic methods) landed in v2.13.0.
+          version: v2.13.0
       - run: go test -v -race ./... -covermode=atomic -coverprofile=coverage.out
-      - uses: codecov/codecov-action@v4
+      - uses: codecov/codecov-action@v7
         with:
           files: coverage.out
