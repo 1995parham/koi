@@ -11,10 +11,10 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: "1.27.x"
-      - uses: golangci/golangci-lint-action@v9
+      - uses: golangci/golangci-lint-action@v10
         with:
           # go1.27 support (generic methods) landed in v2.13.0.
-          version: v2.13.0
+          version: v2.16.0
       - run: go test -v -race ./... -covermode=atomic -coverprofile=coverage.out
       - uses: codecov/codecov-action@v7
         with:
