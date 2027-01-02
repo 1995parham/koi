@@ -1,23 +1,16 @@
-<p align="center">
-    <img alt="Koi logo" src="./.github/asset/logo.jpg" width="500px"/>
-</p>
-
-<h6 align="center">Typed worker pools for Go, with generic result mapping</h6>
+# koi
 
 <p align="center">
-    <a href="https://pkg.go.dev/github.com/1995parham/koi?tab=doc" target="_blank">
-        <img src="https://img.shields.io/badge/pkg.go.dev-reference-00ADD8?style=for-the-badge&logo=go" alt="go reference" />
-    </a>
-    <img src="https://img.shields.io/badge/Go-1.27+-00ADD8?style=for-the-badge&logo=go" alt="go version" />
-    <img src="https://img.shields.io/badge/license-apache_2.0-red?style=for-the-badge&logo=none" alt="license" />
-    <img alt="GitHub Workflow Status" src="https://img.shields.io/github/actions/workflow/status/1995parham/koi/ci.yaml?style=for-the-badge" />
-    <img alt="Codecov" src="https://img.shields.io/codecov/c/github/1995parham/koi?logo=codecov&style=for-the-badge">
+<img alt="koi: worker pools for Go, with real types. A panda drops glowing pellets into a garden pond, and five koi fish each carry one." src=".github/assets/banner.webp" width="100%">
 </p>
 
-**Koi** turns an ordinary function into a named pool of goroutines. You register a
-worker on a *pond*, push inputs at it, and read typed results back — no channel
-plumbing, no `any`, no hand-rolled `sync.WaitGroup`, and no goroutines left
-running when you are done.
+[![ci](https://img.shields.io/github/actions/workflow/status/1995parham/koi/ci.yaml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=ci)](https://github.com/1995parham/koi/actions/workflows/ci.yaml)
+[![coverage](https://img.shields.io/codecov/c/gh/1995parham/koi?style=flat-square&logo=codecov&logoColor=white)](https://codecov.io/gh/1995parham/koi)
+[![Go reference](https://img.shields.io/badge/go-reference-00ADD8?style=flat-square&logo=go&logoColor=white)](https://pkg.go.dev/github.com/1995parham/koi)
+[![Go 1.27 or newer](https://img.shields.io/badge/go-1.27%2B-00ADD8?style=flat-square&logo=go&logoColor=white)](go.mod)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-F97316?style=flat-square)](LICENSE)
+
+Koi turns a function into a pool of workers. You put a worker into a pond, give it work, and read the results with their real type. Koi looks after the channels and the goroutines.
 
 ```go
 pond := koi.NewPond[int, int]()
@@ -29,90 +22,47 @@ fmt.Println(<-pond.ResultChan("square")) // 49
 pond.Close()
 ```
 
-## Why koi
+- 🧬 **Real types from start to end.** No `any`, and no type assertions on the results.
+- 🏷️ **Workers have names.** Keep several in one pond, and send work to each by its name.
+- 🎚️ **Each worker has its own size**: how many goroutines it runs, and how long its queue is.
+- 🛬 **A clean stop.** `Close` finishes the work that was accepted. Work that comes later gets `ErrPondClosed`, not a panic.
+- 🔥 **No result? No problem.** A worker of type `koi.NoReturn` has nothing that you must read.
+- 🔁 **Change results on the way out** with `MapResults`, a generic method from Go 1.27.
 
-- **Typed end to end.** `Pond[T, E]` and `Worker[T, E]` carry your request and
-  result types. No `any`, no type assertions, no casting results back.
-- **Named workers.** Register as many workers as you like on one pond and reach
-  each by id, instead of juggling a channel pair per job kind.
-- **Per-worker concurrency.** Every worker sets its own queue size and how many
-  goroutines drain that queue.
-- **Graceful shutdown.** `Close` stops the workers, waits for in-flight work,
-  and closes the result channels. It is idempotent, and calls that arrive after
-  it fail with `ErrPondClosed` instead of panicking on a closed channel.
-- **Fire and forget.** Type a worker's result as `koi.NoReturn` and results are
-  dropped at the source — no channel to drain, no goroutine blocked on a
-  receiver that never comes.
-- **Generic result mapping.** `MapResults` is a **Go 1.27 generic method**: it
-  introduces its own type parameter, so a `Pond[int, int]` can hand you a
-  `<-chan string` without the pond ever knowing about strings.
-
-## Installation
-
-Koi needs **Go 1.27 or newer** — it uses generic methods, which landed in 1.27.
+## Install
 
 ```bash
 go get github.com/1995parham/koi
 ```
 
-## Usage
+## How it works
 
-### Fire and forget
+```mermaid
+flowchart LR
+    A(["AddWork"]) --> Q["queue"]
+    subgraph pond ["pond: worker square"]
+        Q --> G1["goroutine 1"] & G2["goroutine 2"] & G3["goroutine 3"]
+    end
+    G1 & G2 & G3 --> R(["ResultChan<br/>or MapResults"])
 
-Use `koi.NoReturn` as the result type when the work is its own reward. Results
-are never published, so there is nothing to drain.
-
-```go
-package main
-
-import (
-	"log"
-	"sync"
-	"time"
-
-	"github.com/1995parham/koi"
-)
-
-func main() {
-	pond := koi.NewPond[int, koi.NoReturn]()
-
-	var wg sync.WaitGroup
-
-	printer := func(a int) koi.NoReturn {
-		time.Sleep(1 * time.Second)
-		log.Println(a)
-
-		wg.Done()
-
-		return koi.None
-	}
-
-	printWorker := koi.MustNewWorker(printer, 2, 10)
-
-	pond.MustRegisterWorker("printer", printWorker)
-
-	for i := range 10 {
-		wg.Add(1)
-
-		if _, err := pond.AddWork("printer", i); err != nil {
-			log.Printf("error while adding job: %s\n", err)
-		}
-	}
-
-	wg.Wait()
-
-	// stop the workers and release their goroutines.
-	pond.Close()
-
-	log.Println("all jobs done")
-}
+    classDef io fill:#FDBA74,stroke:#9A3412,color:#2A0F02
+    classDef q fill:#F9A8D4,stroke:#9D174D,color:#3B0420
+    classDef g fill:#5EEAD4,stroke:#0F766E,color:#04211D
+    class A,R io
+    class Q q
+    class G1,G2,G3 g
 ```
 
-### Collecting results
+`koi.MustNewWorker(fn, 10, 4)` makes a worker with a queue of 10 and 4 goroutines.
 
-When the worker returns something, read it from `ResultChan`, or transform it on
-the way out with `MapResults` — the generic method that gives this library its
-Go 1.27 requirement.
+## Examples
+
+Programs like these two are in [`example/`](example).
+
+<details open>
+<summary><b>Collect the results</b></summary>
+
+<br>
 
 ```go
 package main
@@ -136,9 +86,7 @@ func main() {
 
 	pond.MustRegisterWorker("square", koi.MustNewWorker(square, jobs, jobs))
 
-	// MapResults is a go1.27 generic method: U is inferred from the function,
-	// so a Pond[int, int] can hand back a <-chan string without the pond ever
-	// knowing about strings.
+	// The pond knows only int, but this channel gives strings.
 	labels := pond.MapResults("square", strconv.Itoa)
 
 	for i := range jobs {
@@ -153,45 +101,75 @@ func main() {
 }
 ```
 
-Both programs live in [`example/`](./example) and are built on every CI run.
+</details>
+
+<details>
+<summary><b>Work without a result</b></summary>
+
+<br>
+
+```go
+package main
+
+import (
+	"log"
+	"time"
+
+	"github.com/1995parham/koi"
+)
+
+func main() {
+	pond := koi.NewPond[int, koi.NoReturn]()
+
+	printer := func(a int) koi.NoReturn {
+		time.Sleep(time.Second)
+		log.Println(a)
+
+		return koi.None
+	}
+
+	pond.MustRegisterWorker("printer", koi.MustNewWorker(printer, 2, 10))
+
+	for i := range 10 {
+		if _, err := pond.AddWork("printer", i); err != nil {
+			log.Printf("error while adding job: %s\n", err)
+		}
+	}
+
+	// Close waits until every job is done.
+	pond.Close()
+
+	log.Println("all jobs done")
+}
+```
+
+</details>
 
 ## API
 
-| | |
+| Call | What it does |
 | --- | --- |
-| `NewPond[T, E]()` | create an empty pond |
-| `RegisterWorker(id, w)` · `MustRegisterWorker` | validate and start a worker, addressable by `id` |
-| `AddWork(id, req)` | enqueue a request; returns that worker's result channel |
-| `ResultChan(id)` | the worker's result channel, or `nil` if unknown |
-| `MapResults[U](id, fn)` | a `<-chan U` of results passed through `fn` *(generic method)* |
-| `Close()` | stop every worker, drain in-flight work, close result channels |
-| `NewWorker[T, E](work, queueSize, concurrentCount)` · `MustNewWorker` | build a worker from a plain `func(T) E` |
-| `koi.NoReturn` · `koi.None` | result type and value for workers that produce nothing |
+| `NewPond[T, E]()` | makes an empty pond, for work of type `T` and results of type `E` |
+| `NewWorker(fn, queueSize, count)` | makes a worker from a `func(T) E` |
+| `RegisterWorker(id, worker)` | checks a worker and starts it under a name |
+| `AddWork(id, request)` | gives work to a worker, and returns its result channel |
+| `ResultChan(id)` | the results of a worker, or `nil` when there is no such worker |
+| `MapResults(id, fn)` | the results, passed through `fn` |
+| `Close()` | finishes the accepted work and closes the result channels |
 
-Failures surface as `ErrWorkerNotFound`, `ErrPondClosed`, and
-`ErrMinConcurrentCount`.
+`MustNewWorker` and `MustRegisterWorker` panic instead of returning an error. The errors are `ErrWorkerNotFound`, `ErrPondClosed` and `ErrMinConcurrentCount`.
 
-### Semantics worth knowing
+> [!IMPORTANT]
+> Read the results of a worker with `ResultChan` **or** with `MapResults`, not both, because they take from the same channel. And do read them: when nobody does, the result channel fills up and the worker stops.
 
-- `AddWork` is non-blocking unless the worker's queue is full — the queue size
-  is your backpressure knob.
-- Read a worker's output through **either** `ResultChan` **or** `MapResults`,
-  not both: they consume from the same channel.
-- `MapResults` closes its channel once the worker's results drain, i.e. after
-  `Close`, so `range` over it terminates cleanly.
-- A pond is safe for concurrent use.
+- `AddWork` waits when the queue is full, so the size of the queue limits how far you can get ahead.
+- The channel of `MapResults` closes after `Close`, so a `range` over it ends by itself.
+- Many goroutines can use one pond at the same time.
 
-## Terminology
+## The name
 
-- **Koi**: an informal name for the colored variants of C. rubrofuscus kept for
-  ornamental purposes.
-- **Pond**: an area of water smaller than a lake, often artificially made.
-
-## Credits
-
-Koi began as a fork of [mehditeymorian/koi](https://github.com/mehditeymorian/koi)
-and keeps its name and its spirit.
+A koi is the colourful carp that people keep in garden ponds. This project began as a fork of [mehditeymorian/koi](https://github.com/mehditeymorian/koi), and it keeps the name and the spirit.
 
 ## License
 
-Apache 2.0 — see [LICENSE](./LICENSE).
+[Apache-2.0](LICENSE). The illustration in the banner was made with an image model.
